@@ -4,7 +4,9 @@ export const VIEW_ID = 'notesbar.notes';
 export const NOTE_DIRECTORY = '.vscode';
 export const NOTE_FILE_NAME = 'notes.md';
 export const NOTE_RELATIVE_PATH = `${NOTE_DIRECTORY}/${NOTE_FILE_NAME}`;
-export const AUTOSAVE_DELAY_MS = 500;
+export const DEFAULT_AUTOSAVE_DELAY_MS = 500;
+export const MIN_AUTOSAVE_DELAY_MS = 0;
+export const MAX_AUTOSAVE_DELAY_MS = 60_000;
 
 export type NoteStatus =
   | 'no-workspace'
@@ -21,10 +23,21 @@ export interface FolderInfo {
   name: string;
 }
 
-/** A complete document state. The webview only replaces its textarea when it is safe to do so. */
+export interface NoteSettings {
+  autosaveDelay: number;
+  bulletOnNewLine: boolean;
+}
+
+export const DEFAULT_NOTE_SETTINGS: NoteSettings = {
+  autosaveDelay: DEFAULT_AUTOSAVE_DELAY_MS,
+  bulletOnNewLine: true,
+};
+
+/** A complete document state. The webview only replaces its content when it is safe to do so. */
 export interface StateMessage {
   type: 'state';
   locale: Locale;
+  settings: NoteSettings;
   context: number;
   folders: FolderInfo[];
   selectedFolder: string | null;
@@ -38,7 +51,7 @@ export interface StateMessage {
   ackSeq: number;
 }
 
-/** A lightweight update that never changes the text currently in the textarea. */
+/** A lightweight update that never changes the markdown currently in the editor. */
 export interface StatusMessage {
   type: 'status';
   context: number;

@@ -1,5 +1,7 @@
 {
-  "description": "Take workspace notes in VS Code's right-hand Secondary Side Bar, autosaved to .vscode/notes.md.",
+  "description": "Write workspace notes in a Typora-style Markdown editor in VS Code's right-hand Secondary Side Bar, autosaved to .vscode/notes.md.",
   "view.name": "Workspace Notes",
-  "command.open.title": "Open Workspace Notes"
+  "command.open.title": "Open Workspace Notes",
+  "config.autosaveDelay.markdownDescription": "Delay in milliseconds after typing before the note is saved automatically. Use `0` to save immediately. Default: `500`.",
+  "config.bulletOnNewLine.markdownDescription": "When enabled, pressing `Enter` starts a new bulleted line with `- ` by default (except inside code blocks, ordered lists, and task lists). Press `Backspace` at the start of a bulleted line to remove its bullet."
 }

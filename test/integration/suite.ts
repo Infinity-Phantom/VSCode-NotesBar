@@ -433,7 +433,9 @@ async function runEmptyScenario(): Promise<void> {
     );
     assert.equal(initial.canEdit, false);
     assert.equal(initial.text, '');
-    assert.match(harness.html, /<textarea[^>]*disabled/);
+    assert.match(harness.html, /id="note-editor"/);
+    assert.match(harness.html, /id="note-placeholder"/);
+    assert.doesNotMatch(harness.html, /<textarea/);
     pass('without a workspace the view reports no-workspace and disables editing');
 
     harness.send({ type: 'change', context: initial.context, text: '这段文字不应保存' });
@@ -452,6 +454,86 @@ async function runEmptyScenario(): Promise<void> {
   }
 }
 
+async function runSettingsScenario(): Promise<void> {
+  const alpha = requireWorkspaceFolder('Alpha');
+  await removeNote(alpha);
+  await vscode.workspace
+    .getConfiguration('notesbar')
+    .update('autosaveDelay', 1500, vscode.ConfigurationTarget.Workspace);
+  await vscode.workspace
+    .getConfiguration('notesbar')
+    .update('bulletOnNewLine', false, vscode.ConfigurationTarget.Workspace);
+
+  const harness = new Harness();
+  let shutDown = false;
+  try {
+    harness.send({ type: 'ready' });
+    const initial = await harness.waitFor(
+      (state) =>
+        state.folders.length === 2 &&
+        state.status === 'idle' &&
+        state.settings.autosaveDelay === 1500 &&
+        state.settings.bulletOnNewLine === false,
+      'settings loaded from workspace JSON config',
+    );
+
+    harness.send({ type: 'change', context: initial.context, text: 'Configured delay' });
+    await delay(700);
+    await assert.rejects(
+      fs.access(notePath(alpha)),
+      'autosave should wait for the configured delay',
+    );
+    await harness.waitFor(
+      (state) =>
+        state.status === 'saved' &&
+        state.text === 'Configured delay' &&
+        typeof state.savedAt === 'number',
+      'autosave with configured delay',
+      5000,
+    );
+    assert.equal(await readNote(alpha), 'Configured delay');
+    pass('workspace settings.json values change the autosave delay');
+
+    await vscode.workspace
+      .getConfiguration('notesbar')
+      .update('autosaveDelay', 100, vscode.ConfigurationTarget.Workspace);
+    await vscode.workspace
+      .getConfiguration('notesbar')
+      .update('bulletOnNewLine', true, vscode.ConfigurationTarget.Workspace);
+    const updated = await harness.waitFor(
+      (state) => state.settings.autosaveDelay === 100 && state.settings.bulletOnNewLine === true,
+      'live configuration update',
+    );
+    assert.equal(updated.settings.bulletOnNewLine, true);
+
+    harness.send({ type: 'change', context: updated.context, text: 'Fast save' });
+    const started = Date.now();
+    await harness.waitFor(
+      (state) => state.status === 'saved' && state.text === 'Fast save',
+      'autosave after live delay update',
+      2000,
+    );
+    assert.ok(Date.now() - started < 1000, 'the updated 100 ms delay should save quickly');
+    assert.equal(await readNote(alpha), 'Fast save');
+    pass('configuration updates apply live without reloading the window');
+
+    await harness.provider.shutdown();
+    shutDown = true;
+  } finally {
+    await vscode.workspace
+      .getConfiguration('notesbar')
+      .update('autosaveDelay', undefined, vscode.ConfigurationTarget.Workspace);
+    await vscode.workspace
+      .getConfiguration('notesbar')
+      .update('bulletOnNewLine', undefined, vscode.ConfigurationTarget.Workspace);
+    if (!shutDown) {
+      await harness.provider.shutdown().catch(() => undefined);
+    }
+    harness.disposeEvents();
+    await removeNote(alpha);
+  }
+}
+
 export async function run(): Promise<void> {
   console.log(`NotesBar extension-host tests (scenario: ${scenario})`);
   await checkExtensionContribution();
@@ -460,6 +542,7 @@ export async function run(): Promise<void> {
     await runEmptyScenario();
   } else {
     await runWorkspaceScenario();
+    await runSettingsScenario();
   }
 
   // Exercise the user-facing entry point with the real view provider and real webview.

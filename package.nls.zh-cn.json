@@ -1,5 +1,7 @@
 {
-  "description": "在 VS Code 右侧边栏记录工作区笔记，并自动保存到 .vscode/notes.md。",
+  "description": "在 VS Code 右侧边栏用类似 Typora 的 Markdown 编辑器记录工作区笔记，并自动保存到 .vscode/notes.md。",
   "view.name": "工作区笔记",
-  "command.open.title": "打开工作区笔记"
+  "command.open.title": "打开工作区笔记",
+  "config.autosaveDelay.markdownDescription": "停止输入后自动保存笔记的延迟时间（毫秒）。设为 `0` 可立即保存。默认：`500`。",
+  "config.bulletOnNewLine.markdownDescription": "启用后，按 `Enter` 换行时默认在行首生成 `- ` 项目符号（代码块、有序列表和任务列表内除外）。在项目符号行首按 `Backspace` 可删除该符号。"
 }

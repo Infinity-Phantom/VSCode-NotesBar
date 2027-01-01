@@ -12,6 +12,7 @@ export interface Messages {
   loadDiskLabel: string;
   keepMineLabel: string;
   editorAriaLabel: string;
+  bulletHint: string;
   status: {
     connecting: string;
     disabled: string;
@@ -57,6 +58,7 @@ const EN: Messages = {
   loadDiskLabel: 'Load disk version',
   keepMineLabel: 'Keep my text',
   editorAriaLabel: 'Workspace note',
+  bulletHint: 'Enter adds a bullet · Backspace at line start removes it',
   status: {
     connecting: 'Connecting…',
     disabled: 'Editing disabled',
@@ -104,6 +106,7 @@ const ZH_CN: Messages = {
   loadDiskLabel: '载入磁盘版本',
   keepMineLabel: '保留我的内容',
   editorAriaLabel: '工作区笔记',
+  bulletHint: 'Enter 新建项目符号 · 行首 Backspace 可删除',
   status: {
     connecting: '正在连接…',
     disabled: '输入已禁用',

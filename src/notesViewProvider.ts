@@ -11,11 +11,15 @@ import {
   type Messages,
 } from './i18n';
 import {
-  AUTOSAVE_DELAY_MS,
+  DEFAULT_AUTOSAVE_DELAY_MS,
+  DEFAULT_NOTE_SETTINGS,
   FolderInfo,
+  MAX_AUTOSAVE_DELAY_MS,
+  MIN_AUTOSAVE_DELAY_MS,
   NOTE_DIRECTORY,
   NOTE_FILE_NAME,
   NOTE_RELATIVE_PATH,
+  NoteSettings,
   NoteStatus,
   StateMessage,
   StatusMessage,
@@ -59,6 +63,7 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
   private detail?: string;
   private readOnlyError = false;
   private conflict = false;
+  private settings: NoteSettings = { ...DEFAULT_NOTE_SETTINGS };
 
   private saveTimer?: ReturnType<typeof setTimeout>;
   private refreshTimer?: ReturnType<typeof setTimeout>;
@@ -74,15 +79,29 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
   private readonly locale: Locale;
   private readonly messages: Messages;
   private readonly workspaceFoldersListener: vscode.Disposable;
+  private readonly configurationListener: vscode.Disposable;
 
   constructor(private readonly extensionContext: vscode.ExtensionContext) {
     this.locale = resolveLocale(vscode.env.language);
     this.messages = getMessages(this.locale);
+    this.settings = this.readSettings();
     this.workspaceFoldersListener = vscode.workspace.onDidChangeWorkspaceFolders(() => {
       if (!this.initialized || this.disposed || this.shuttingDown) {
         return;
       }
       this.enqueue(() => this.syncWorkspaceFolders());
+    });
+    this.configurationListener = vscode.workspace.onDidChangeConfiguration((event) => {
+      if (!event.affectsConfiguration('notesbar') || this.disposed) {
+        return;
+      }
+      this.settings = this.readSettings();
+      if (this.initialized) {
+        if (this.saveTimer) {
+          this.scheduleAutoSave();
+        }
+        this.sendState();
+      }
     });
   }
 
@@ -228,6 +247,18 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
   // ---------------------------------------------------------------------------
   // Workspace and folder lifecycle
   // ---------------------------------------------------------------------------
+
+  private readSettings(): NoteSettings {
+    const config = vscode.workspace.getConfiguration('notesbar');
+    const rawDelay = config.get<unknown>('autosaveDelay', DEFAULT_AUTOSAVE_DELAY_MS);
+    const rawBullet = config.get<unknown>('bulletOnNewLine', true);
+    const autosaveDelay =
+      typeof rawDelay === 'number' && Number.isFinite(rawDelay)
+        ? Math.min(MAX_AUTOSAVE_DELAY_MS, Math.max(MIN_AUTOSAVE_DELAY_MS, Math.round(rawDelay)))
+        : DEFAULT_AUTOSAVE_DELAY_MS;
+    const bulletOnNewLine = typeof rawBullet === 'boolean' ? rawBullet : true;
+    return { autosaveDelay, bulletOnNewLine };
+  }
 
   private async syncWorkspaceFolders(): Promise<void> {
     const workspaceFolders = [...(vscode.workspace.workspaceFolders ?? [])];
@@ -465,7 +496,7 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
     this.saveTimer = setTimeout(() => {
       this.saveTimer = undefined;
       this.triggerAutoSave();
-    }, AUTOSAVE_DELAY_MS);
+    }, this.settings.autosaveDelay);
   }
 
   private triggerAutoSave(): void {
@@ -906,6 +937,7 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
     this.disposeWatcher();
     this.detachView();
     this.workspaceFoldersListener.dispose();
+    this.configurationListener.dispose();
   }
 
   // ---------------------------------------------------------------------------
@@ -928,6 +960,7 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
     const message: StateMessage = {
       type: 'state',
       locale: this.locale,
+      settings: { ...this.settings },
       context: this.contextId,
       folders: this.folderInfos(),
       selectedFolder: this.folder?.uri.toString() ?? null,

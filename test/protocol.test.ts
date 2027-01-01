@@ -1,14 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  AUTOSAVE_DELAY_MS,
+  DEFAULT_AUTOSAVE_DELAY_MS,
+  DEFAULT_NOTE_SETTINGS,
+  MAX_AUTOSAVE_DELAY_MS,
+  MIN_AUTOSAVE_DELAY_MS,
   NOTE_RELATIVE_PATH,
   isWebviewMessage,
 } from '../src/protocol';
 
 test('notes are stored in the workspace .vscode directory', () => {
   assert.equal(NOTE_RELATIVE_PATH, '.vscode/notes.md');
-  assert.ok(AUTOSAVE_DELAY_MS > 0);
+  assert.equal(DEFAULT_AUTOSAVE_DELAY_MS, 500);
+  assert.deepEqual(DEFAULT_NOTE_SETTINGS, { autosaveDelay: 500, bulletOnNewLine: true });
+  assert.ok(MIN_AUTOSAVE_DELAY_MS <= DEFAULT_AUTOSAVE_DELAY_MS);
+  assert.ok(DEFAULT_AUTOSAVE_DELAY_MS <= MAX_AUTOSAVE_DELAY_MS);
 });
 
 test('accepts valid webview messages', () => {

@@ -13,7 +13,7 @@ export function renderWebviewHtml(options: WebviewHtmlOptions): string {
   const csp = [
     "default-src 'none'",
     `img-src ${options.cspSource} data:`,
-    `style-src ${options.cspSource}`,
+    `style-src ${options.cspSource} 'unsafe-inline'`,
     `script-src 'nonce-${options.nonce}'`,
   ].join('; ');
 
@@ -61,9 +61,11 @@ export function renderWebviewHtml(options: WebviewHtmlOptions): string {
       </div>
     </div>
 
-    <main class="editor-wrap">
-      <textarea id="note" class="note-input" aria-label="${escapeHtml(t.editorAriaLabel)}" spellcheck="true" disabled></textarea>
+    <main id="editor-wrap" class="editor-wrap">
+      <div id="note-editor" class="note-editor"></div>
+      <div id="note-placeholder" class="note-placeholder" aria-hidden="true"></div>
     </main>
+    <div id="bullet-hint" class="bullet-hint" hidden></div>
 
     <footer class="footer">
       <div class="status" role="status" aria-live="polite">

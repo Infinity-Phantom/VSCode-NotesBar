@@ -16,6 +16,18 @@ interface Manifest {
     };
     views: Record<string, Array<{ type?: string; id: string; name: string; icon?: string }>>;
     commands?: Array<{ command: string; title: string; category?: string; icon?: string }>;
+    configuration?: {
+      properties: Record<
+        string,
+        {
+          type?: string;
+          default?: unknown;
+          minimum?: number;
+          maximum?: number;
+          markdownDescription?: string;
+        }
+      >;
+    };
   };
 }
 
@@ -102,6 +114,31 @@ test('localizes manifest strings in English by default and Simplified Chinese fo
 test('keeps package.json and package-lock.json versions in sync', () => {
   assert.equal(lockfile.version, manifest.version);
   assert.equal(lockfile.packages['']?.version, manifest.version);
+});
+
+test('contributes autosave delay and bullet-on-new-line settings with localized descriptions', () => {
+  const properties = manifest.contributes.configuration?.properties ?? {};
+  const delay = properties['notesbar.autosaveDelay'];
+  const bullet = properties['notesbar.bulletOnNewLine'];
+
+  assert.ok(delay, 'notesbar.autosaveDelay must be contributed');
+  assert.equal(delay.type, 'number');
+  assert.equal(delay.default, 500);
+  assert.equal(delay.minimum, 0);
+  assert.equal(delay.maximum, 60000);
+  assert.match(delay.markdownDescription ?? '', /^%config\.autosaveDelay\.markdownDescription%$/);
+  assert.ok(resolveNls(delay.markdownDescription, nlsEn)?.includes('milliseconds'));
+  assert.ok(resolveNls(delay.markdownDescription, nlsZhCn)?.includes('毫秒'));
+
+  assert.ok(bullet, 'notesbar.bulletOnNewLine must be contributed');
+  assert.equal(bullet.type, 'boolean');
+  assert.equal(bullet.default, true);
+  assert.match(
+    bullet.markdownDescription ?? '',
+    /^%config\.bulletOnNewLine\.markdownDescription%$/,
+  );
+  assert.ok(resolveNls(bullet.markdownDescription, nlsEn)?.includes('Backspace'));
+  assert.ok(resolveNls(bullet.markdownDescription, nlsZhCn)?.includes('Backspace'));
 });
 
 test('ships a 128px PNG extension icon and the monochrome sidebar icon', () => {

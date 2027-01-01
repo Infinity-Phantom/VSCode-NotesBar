@@ -2,7 +2,7 @@
   "name": "notesbar",
   "displayName": "NotesBar",
   "description": "%description%",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "Infinity-Phantom",
   "author": "Infinity-Phantom",
   "license": "MIT",
@@ -65,7 +65,26 @@
         "category": "NotesBar",
         "icon": "media/notesbar.svg"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "NotesBar",
+      "properties": {
+        "notesbar.autosaveDelay": {
+          "type": "number",
+          "default": 500,
+          "minimum": 0,
+          "maximum": 60000,
+          "order": 0,
+          "markdownDescription": "%config.autosaveDelay.markdownDescription%"
+        },
+        "notesbar.bulletOnNewLine": {
+          "type": "boolean",
+          "default": true,
+          "order": 1,
+          "markdownDescription": "%config.bulletOnNewLine.markdownDescription%"
+        }
+      }
+    }
   },
   "scripts": {
     "build": "node esbuild.js",
@@ -79,13 +98,18 @@
     "package": "vsce package --allow-missing-repository"
   },
   "devDependencies": {
-    "@types/jsdom": "^30.0.0",
+    "@tiptap/core": "^3.35.4",
+    "@tiptap/extension-list": "^3.35.4",
+    "@tiptap/extension-table": "^3.35.4",
+    "@tiptap/markdown": "^3.35.4",
+    "@tiptap/pm": "^3.35.4",
+    "@tiptap/starter-kit": "^3.35.4",
     "@types/node": "^22.0.0",
     "@types/vscode": "1.106.0",
     "@vscode/test-electron": "^4.0.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.25.0",
-    "jsdom": "^31.3.0",
+    "playwright-core": "^1.66.1",
     "tsx": "^4.19.0",
     "typescript": "^5.8.3"
   }

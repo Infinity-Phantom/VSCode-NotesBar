@@ -12,6 +12,7 @@ import {
   type Locale,
   type Messages,
 } from '../i18n';
+import { createNotesEditor, type NotesEditorHandle } from './editor';
 
 interface VsCodeApi {
   postMessage(message: unknown): void;
@@ -29,7 +30,6 @@ function getElement<T extends HTMLElement>(id: string): T {
   return element as T;
 }
 
-const textarea = getElement<HTMLTextAreaElement>('note');
 const heading = getElement<HTMLHeadingElement>('heading');
 const openFileLabel = getElement<HTMLSpanElement>('open-file-label');
 const pathChip = getElement<HTMLSpanElement>('path-chip');
@@ -44,6 +44,10 @@ const keepLocalButton = getElement<HTMLButtonElement>('keep-local');
 const statusDot = getElement<HTMLSpanElement>('status-dot');
 const statusText = getElement<HTMLSpanElement>('status-text');
 const statusTime = getElement<HTMLSpanElement>('status-time');
+const editorWrap = getElement<HTMLElement>('editor-wrap');
+const editorMount = getElement<HTMLDivElement>('note-editor');
+const placeholder = getElement<HTMLDivElement>('note-placeholder');
+const bulletHint = getElement<HTMLDivElement>('bullet-hint');
 
 let locale: Locale = 'en';
 let messages: Messages = getMessages(locale);
@@ -52,6 +56,7 @@ let folderSignature = '';
 let pendingFolderSelection: string | undefined;
 let clientSeq = 0;
 let lastAckSeq = 0;
+let bulletOnNewLine = true;
 
 function post(message: WebviewMessage): void {
   vscode.postMessage(message);
@@ -106,8 +111,9 @@ function applyLocalization(): void {
   pathChip.title = messages.pathTitle;
   loadDiskButton.textContent = messages.loadDiskLabel;
   keepLocalButton.textContent = messages.keepMineLabel;
-  textarea.setAttribute('aria-label', messages.editorAriaLabel);
   retryButton.textContent = messages.status.retry;
+  bulletHint.textContent = messages.bulletHint;
+  notesEditor.setAriaLabel(messages.editorAriaLabel);
 }
 
 function renderWorkspaceSelector(folders: FolderInfo[], selectedFolder: string | null): void {
@@ -139,20 +145,33 @@ function renderWorkspaceSelector(folders: FolderInfo[], selectedFolder: string |
   workspaceName.classList.toggle('muted', folders.length === 0);
 }
 
+function updatePlaceholder(): void {
+  const current = state;
+  let text = '';
+  if (current) {
+    if (current.folders.length === 0) {
+      text = messages.placeholders.noWorkspace;
+    } else if (notesEditor.isEmpty() && !notesEditor.isFocused()) {
+      text = messages.placeholders.default;
+    }
+  }
+  placeholder.textContent = text;
+  placeholder.classList.toggle('visible', text.length > 0);
+}
+
 function applyControls(): void {
   const current = state;
   if (!current) {
     return;
   }
 
-  textarea.disabled = !current.canEdit;
+  notesEditor.setEditable(current.canEdit);
+  editorWrap.classList.toggle('is-disabled', !current.canEdit);
   workspaceSelect.disabled = !current.canEdit;
   openButton.disabled = current.folders.length === 0;
   retryButton.disabled = false;
   retryButton.hidden = current.status !== 'error';
-  textarea.placeholder =
-    current.folders.length === 0 ? messages.placeholders.noWorkspace : messages.placeholders.default;
-  textarea.classList.toggle('is-disabled', !current.canEdit);
+  bulletHint.hidden = !current.settings.bulletOnNewLine || current.folders.length === 0;
 
   const showConflict = current.status === 'conflict';
   conflictBanner.hidden = !showConflict;
@@ -163,33 +182,30 @@ function applyControls(): void {
   }
 
   renderStatusVisual(current.status, current.detail, current.savedAt);
+  updatePlaceholder();
 }
 
 function renderState(next: StateMessage): void {
   pendingFolderSelection = undefined;
   locale = next.locale;
   messages = getMessages(locale);
+  bulletOnNewLine = next.settings.bulletOnNewLine;
 
   const previous = state;
   const sameContext = previous?.context === next.context;
   const hasUnacknowledgedEdits = sameContext && clientSeq > next.ackSeq;
-  const shouldReplaceText = !sameContext || next.replaceText || !hasUnacknowledgedEdits;
+  const shouldReplaceContent = !sameContext || next.replaceText || !hasUnacknowledgedEdits;
 
-  if (shouldReplaceText) {
-    if (textarea.value !== next.text) {
-      textarea.value = next.text;
-      if (!sameContext) {
-        textarea.scrollTop = 0;
-      }
-    }
+  if (shouldReplaceContent) {
+    notesEditor.setMarkdown(next.text, !sameContext || next.replaceText);
     clientSeq = next.ackSeq;
     lastAckSeq = next.ackSeq;
     state = next;
   } else {
-    // A host-driven refresh raced with local typing. Keep the newer textarea value;
+    // A host-driven refresh raced with local typing. Keep the newer editor content;
     // the in-flight change message will make the host catch up.
     lastAckSeq = Math.max(lastAckSeq, next.ackSeq);
-    state = { ...next, text: textarea.value };
+    state = { ...next, text: notesEditor.getMarkdown() };
   }
 
   applyLocalization();
@@ -213,19 +229,19 @@ function renderStatus(next: StatusMessage): void {
   applyControls();
 }
 
-textarea.addEventListener('input', () => {
+function handleEditorUpdate(markdown: string): void {
   if (!state || !state.canEdit) {
     return;
   }
 
-  const text = textarea.value;
   const seq = ++clientSeq;
-  state = { ...state, text, status: 'dirty', detail: undefined };
+  state = { ...state, text: markdown, status: 'dirty', detail: undefined };
   retryButton.hidden = true;
   conflictBanner.hidden = true;
   renderStatusVisual('dirty', undefined, state.savedAt);
-  post({ type: 'change', context: state.context, text, seq });
-});
+  updatePlaceholder();
+  post({ type: 'change', context: state.context, text: markdown, seq });
+}
 
 function requestSave(): void {
   if (!state || !state.canEdit) {
@@ -233,15 +249,6 @@ function requestSave(): void {
   }
   post({ type: 'saveNow', context: state.context });
 }
-
-textarea.addEventListener('keydown', (event) => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-    event.preventDefault();
-    requestSave();
-  }
-});
-
-textarea.addEventListener('blur', () => requestSave());
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
@@ -256,7 +263,8 @@ workspaceSelect.addEventListener('change', () => {
 
   const folderUri = workspaceSelect.value;
   pendingFolderSelection = folderUri;
-  textarea.disabled = true;
+  notesEditor.setEditable(false);
+  editorWrap.classList.add('is-disabled');
   workspaceSelect.disabled = true;
   retryButton.hidden = true;
   statusText.textContent = messages.status.switching;
@@ -264,6 +272,7 @@ workspaceSelect.addEventListener('change', () => {
   statusTime.textContent = '';
   statusDot.className = 'status-dot status-loading';
   statusDot.title = statusText.textContent;
+  updatePlaceholder();
 
   post({ type: 'selectFolder', folderUri });
 });
@@ -286,7 +295,7 @@ loadDiskButton.addEventListener('click', () => {
     type: 'resolveConflict',
     context: state.context,
     resolution: 'disk',
-    text: textarea.value,
+    text: notesEditor.getMarkdown(),
     seq: clientSeq,
   });
 });
@@ -301,7 +310,7 @@ keepLocalButton.addEventListener('click', () => {
     type: 'resolveConflict',
     context: state.context,
     resolution: 'mine',
-    text: textarea.value,
+    text: notesEditor.getMarkdown(),
     seq: clientSeq,
   });
 });
@@ -327,4 +336,29 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
   }
 });
 
+const notesEditor: NotesEditorHandle = createNotesEditor({
+  element: editorMount,
+  initialMarkdown: '',
+  isBulletOnNewLineEnabled: () => bulletOnNewLine,
+  onUpdate: handleEditorUpdate,
+  onFocusChange: () => updatePlaceholder(),
+  onBlur: () => {
+    updatePlaceholder();
+    requestSave();
+  },
+});
+
+editorWrap.addEventListener(
+  'keydown',
+  (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      event.stopPropagation();
+      requestSave();
+    }
+  },
+  true,
+);
+
+notesEditor.setEditable(false);
 post({ type: 'ready' });
