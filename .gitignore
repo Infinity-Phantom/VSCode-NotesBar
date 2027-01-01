@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-test/
+*.vsix
+.vscode-test/
+.vscode/notes.md
+test-workspaces/
+*.log
+.DS_Store
+Thumbs.db

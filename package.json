@@ -1,0 +1,84 @@
+{
+  "name": "notesbar",
+  "displayName": "NotesBar",
+  "description": "在 VS Code 右侧边栏记录工作区笔记，并自动保存到 .vscode/notes.md。",
+  "version": "0.1.0",
+  "publisher": "Infinity-Phantom",
+  "author": "Infinity-Phantom",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.106.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "notes",
+    "workspace",
+    "sidebar",
+    "markdown",
+    "笔记"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "main": "./dist/extension.js",
+  "icon": "media/icon.png",
+  "contributes": {
+    "viewsContainers": {
+      "secondarySidebar": [
+        {
+          "id": "notesbar",
+          "title": "NotesBar",
+          "icon": "media/notesbar.svg"
+        }
+      ]
+    },
+    "views": {
+      "notesbar": [
+        {
+          "type": "webview",
+          "id": "notesbar.notes",
+          "name": "工作区笔记",
+          "icon": "media/notesbar.svg",
+          "contextualTitle": "NotesBar"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "notesbar.open",
+        "title": "打开工作区笔记",
+        "category": "NotesBar",
+        "icon": "media/notesbar.svg"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.js",
+    "watch": "node esbuild.js --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run typecheck && npm run build && tsx --test test/*.test.ts",
+    "bundle:integration": "node esbuild.integration.js",
+    "test:integration": "npm run build && npm run bundle:integration && node test/integration/runTests.mjs",
+    "test:all": "npm test && npm run test:integration",
+    "vscode:prepublish": "npm run typecheck && npm run build -- --production",
+    "package": "vsce package --allow-missing-repository"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^22.0.0",
+    "@types/vscode": "1.106.0",
+    "@vscode/test-electron": "^4.0.0",
+    "@vscode/vsce": "^3.9.2",
+    "esbuild": "^0.25.0",
+    "jsdom": "^31.3.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.3"
+  }
+}

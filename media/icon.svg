@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="NotesBar：便利贴与羽毛笔">
+  <!-- 墨色圆角底板 -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#17343C"/>
+
+  <!-- 便利贴 -->
+  <g transform="rotate(-7 50 72)">
+    <path d="M24 39H79Q87 39 87 47V85L63 107H24Q16 107 16 99V47Q16 39 24 39Z" fill="#0B2026" opacity=".45" transform="translate(1.5 3)"/>
+    <path d="M24 39H79Q87 39 87 47V85L63 107H24Q16 107 16 99V47Q16 39 24 39Z" fill="#FFD166"/>
+    <path d="M87 85L63 107V85Z" fill="#EFA93E"/>
+    <path d="M27 56H59M27 68H50M27 80H41" fill="none" stroke="#17343C" stroke-width="4.2" stroke-linecap="round" opacity=".86"/>
+  </g>
+
+  <!-- 羽毛笔：笔尖落在便利贴上，羽片朝向阅读方向 -->
+  <g transform="translate(63 92) rotate(34)">
+    <path d="M0-93C-3-87.5-6.8-81-9.7-74-12.8-66.5-14-58.5-12.4-51-10.6-44.5-5.8-40.5 0-38.5 5.8-40.5 10.6-44.5 12.4-51 14-58.5 12.8-66.5 9.7-74 6.8-81 3-87.5 0-93Z" fill="#FFF6E3"/>
+    <path d="M-11.8-69.5L-6.2-63.8M-13-57L-6.2-51.2M11.8-69.5L6.2-63.8M13-57L6.2-51.2" fill="none" stroke="#17343C" stroke-width="2.1" stroke-linecap="round"/>
+    <path d="M0-90V-9" fill="none" stroke="#17343C" stroke-width="2.3" stroke-linecap="round"/>
+    <path d="M-1.7-12H1.7L1.1-4L0 2.5L-1.1-4Z" fill="#17343C"/>
+  </g>
+</svg>
