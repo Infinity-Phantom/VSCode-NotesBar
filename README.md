@@ -17,6 +17,7 @@
 - VS Code **1.106.0 或更高版本**（`secondarySidebar` 视图容器从该版本开始提供）。
 - 工作区文件夹需要可写，用于创建 `.vscode` 目录和其中的笔记文件。
 - 支持普通本地工作区和远程工作区；文件读写使用 `vscode.workspace.fs`。
+- 从源码开发、打包需要 Node.js **22 或更高版本**（`@vscode/vsce` 4 的要求）。
 
 ## 安装
 
@@ -104,6 +105,17 @@ test/integration/        真实 VS Code Extension Host 端到端测试
   - 空窗口场景：确认未打开工作区时不可编辑，输入与文件动作都被忽略。
 - 集成测试优先使用本机已安装的 VS Code，也可以通过环境变量 `NOTESBAR_VSCODE_EXE` 指定可执行文件；找不到时会由 `@vscode/test-electron` 下载。该测试需要图形桌面会话，运行时会临时打开并自动关闭测试窗口。
 - 文件监听只监听当前文件夹的 `.vscode/notes.md`，不使用轮询。
+
+## 自动发布
+
+推送到 `main` 或手动运行 **Publish Extension** workflow 时，GitHub Actions 会通过 GitHub OIDC 与 Visual Studio Marketplace Trusted Publishing 发布扩展，不需要保存 PAT。发布者 `Infinity-Phantom` 的 Marketplace Trusted Publishing 策略需要与以下信息一致：
+
+- Repository owner：`Infinity-Phantom`
+- Repository：`VSCode-NotesBar`
+- Workflow：`publish.yml`
+- Environment：`production`
+
+workflow 位于 `.github/workflows/publish.yml`，使用 Node.js 22 和 `@vscode/vsce` 4+ 的 `publish --oidc`。
 
 扩展采用最新版清单写法：不显式声明 `activationEvents`，由视图贡献点自动生成 `onView:notesbar.notes` 激活事件；`views` 中的视图类型为 `webview`。扩展列表图标使用 `media/icon.png`，活动栏、视图和命令使用 `media/notesbar.svg` 单色图标（由 VS Code 按主题着色）。`secondarySidebar` 贡献点参考 [VS Code 1.106 发布说明](https://code.visualstudio.com/updates/v1_106#_view-containers-in-secondary-side-bar)。
 
