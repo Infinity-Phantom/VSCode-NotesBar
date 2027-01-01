@@ -1,0 +1,5 @@
+{
+  "description": "Take workspace notes in VS Code's right-hand Secondary Side Bar, autosaved to .vscode/notes.md.",
+  "view.name": "Workspace Notes",
+  "command.open.title": "Open Workspace Notes"
+}

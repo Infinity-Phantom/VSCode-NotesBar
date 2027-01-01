@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { renderWebviewHtml } from '../src/html';
+import type { Locale } from '../src/i18n';
 import type {
   HostMessage,
   StateMessage,
@@ -19,6 +20,9 @@ interface UiHarness {
   document: Document;
   posted: WebviewMessage[];
   textarea: HTMLTextAreaElement;
+  heading: HTMLHeadingElement;
+  openFileLabel: HTMLSpanElement;
+  pathChip: HTMLSpanElement;
   workspaceSelect: HTMLSelectElement;
   workspaceName: HTMLSpanElement;
   openButton: HTMLButtonElement;
@@ -43,6 +47,7 @@ function baseFolders() {
 function baseState(overrides: Partial<StateMessage> = {}): StateMessage {
   return {
     type: 'state',
+    locale: 'zh-cn',
     context: 1,
     folders: baseFolders(),
     selectedFolder: ALPHA,
@@ -66,12 +71,13 @@ function statusMessage(overrides: Partial<StatusMessage>): StatusMessage {
   };
 }
 
-function createUi(): UiHarness {
+function createUi(locale: Locale = 'zh-cn'): UiHarness {
   const html = renderWebviewHtml({
     cspSource: 'vscode-webview://notesbar-test',
     nonce: 'test-nonce',
     scriptUri: 'vscode-webview://notesbar-test/dist/webview.js',
     styleUri: 'vscode-webview://notesbar-test/media/main.css',
+    locale,
   });
   const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://notesbar.test/' });
   const posted: WebviewMessage[] = [];
@@ -96,6 +102,9 @@ function createUi(): UiHarness {
   }
 
   const textarea = element<HTMLTextAreaElement>('note');
+  const heading = element<HTMLHeadingElement>('heading');
+  const openFileLabel = element<HTMLSpanElement>('open-file-label');
+  const pathChip = element<HTMLSpanElement>('path-chip');
   const workspaceSelect = element<HTMLSelectElement>('workspace-select');
   const workspaceName = element<HTMLSpanElement>('workspace-name');
   const openButton = element<HTMLButtonElement>('open-file');
@@ -113,6 +122,9 @@ function createUi(): UiHarness {
     document,
     posted,
     textarea,
+    heading,
+    openFileLabel,
+    pathChip,
     workspaceSelect,
     workspaceName,
     openButton,
@@ -459,6 +471,71 @@ test('Ctrl+S, blur, visibility change, and the open button use the expected mess
 
     ui.click('open-file');
     assert.deepEqual(lastPosted(ui), { type: 'openFile' });
+  } finally {
+    ui.close();
+  }
+});
+
+test('switches the whole panel to English when the host selects the English locale', () => {
+  const ui = createUi('en');
+  try {
+    ui.receive(baseState({ locale: 'en' }));
+    assert.equal(ui.document.documentElement.lang, 'en');
+    assert.equal(ui.heading.textContent, 'Workspace Notes');
+    assert.equal(ui.openFileLabel.textContent, 'Open file');
+    assert.equal(ui.openButton.title, 'Open the note file in the editor');
+    assert.equal(ui.pathChip.title, 'Where the note is saved automatically');
+    assert.equal(ui.statusText.textContent, 'Start typing to autosave');
+    assert.match(ui.textarea.placeholder, /Write your workspace notes here/);
+
+    ui.type('English note');
+    assert.equal(ui.statusText.textContent, 'Waiting to autosave…');
+    ui.receive(statusMessage({
+      status: 'saved',
+      canEdit: true,
+      savedAt: Date.UTC(2027, 0, 1, 12, 0, 0),
+      ackSeq: 1,
+    }));
+    assert.equal(ui.statusText.textContent, 'Autosaved');
+
+    ui.receive(statusMessage({
+      status: 'conflict',
+      canEdit: false,
+      ackSeq: 1,
+    }));
+    assert.equal(ui.statusText.textContent, 'File conflict needs attention');
+    assert.equal(
+      ui.conflictMessage.textContent,
+      'The note file was changed outside NotesBar. Choose which version to keep.',
+    );
+    assert.equal(ui.loadDiskButton.textContent, 'Load disk version');
+    assert.equal(ui.keepLocalButton.textContent, 'Keep my text');
+
+    ui.receive(baseState({
+      locale: 'en',
+      folders: [],
+      selectedFolder: null,
+      status: 'no-workspace',
+      canEdit: false,
+      replaceText: true,
+    }));
+    assert.equal(ui.workspaceName.textContent, 'No workspace open');
+    assert.equal(ui.statusText.textContent, 'Editing disabled');
+    assert.match(ui.textarea.placeholder, /Open a workspace folder to start taking notes/);
+    assert.equal(ui.retryButton.textContent, 'Retry');
+  } finally {
+    ui.close();
+  }
+});
+
+test('applies the locale sent by the host even when the initial HTML used another locale', () => {
+  const ui = createUi('en');
+  try {
+    ui.receive(baseState({ locale: 'zh-cn' }));
+    assert.equal(ui.document.documentElement.lang, 'zh-CN');
+    assert.equal(ui.heading.textContent, '工作区笔记');
+    assert.equal(ui.openFileLabel.textContent, '打开文件');
+    assert.equal(ui.statusText.textContent, '开始输入后自动保存');
   } finally {
     ui.close();
   }

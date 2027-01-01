@@ -3,6 +3,14 @@ import * as vscode from 'vscode';
 import { pickPreferredFolder } from './folders';
 import { renderWebviewHtml } from './html';
 import {
+  APP_NAME,
+  formatMessage,
+  getMessages,
+  resolveLocale,
+  type Locale,
+  type Messages,
+} from './i18n';
+import {
   AUTOSAVE_DELAY_MS,
   FolderInfo,
   NOTE_DIRECTORY,
@@ -17,8 +25,6 @@ import {
 
 const SELECTED_FOLDER_KEY = 'notesbar.selectedFolder';
 const EXTERNAL_CHANGE_DEBOUNCE_MS = 180;
-const CONFLICT_MODIFIED_MESSAGE = '磁盘上的笔记文件已在外部修改。请选择要保留的版本。';
-const CONFLICT_DELETED_MESSAGE = '磁盘上的笔记文件已被删除。请选择要恢复哪个版本。';
 
 interface ReadResult {
   exists: boolean;
@@ -65,9 +71,13 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
   private initialized = false;
   private disposed = false;
   private shuttingDown = false;
+  private readonly locale: Locale;
+  private readonly messages: Messages;
   private readonly workspaceFoldersListener: vscode.Disposable;
 
   constructor(private readonly extensionContext: vscode.ExtensionContext) {
+    this.locale = resolveLocale(vscode.env.language);
+    this.messages = getMessages(this.locale);
     this.workspaceFoldersListener = vscode.workspace.onDidChangeWorkspaceFolders(() => {
       if (!this.initialized || this.disposed || this.shuttingDown) {
         return;
@@ -210,7 +220,7 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
           return;
         }
         console.error('[NotesBar] Operation failed', error);
-        void vscode.window.showErrorMessage(`NotesBar：${toErrorMessage(error)}`);
+        void vscode.window.showErrorMessage(`${APP_NAME}: ${toErrorMessage(error)}`);
         this.sendState();
       });
   }
@@ -306,7 +316,9 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
       await this.flushWrites();
     } catch (error) {
       void vscode.window.showErrorMessage(
-        `NotesBar：切换工作区前保存笔记失败：${toErrorMessage(error)}`,
+        `${APP_NAME}: ${formatMessage(this.messages.host.saveBeforeSwitchFailed, {
+          error: toErrorMessage(error),
+        })}`,
       );
     }
 
@@ -401,7 +413,9 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
       this.readOnlyError = true;
       this.conflict = false;
       this.status = 'error';
-      this.detail = `无法读取笔记文件：${toErrorMessage(error)}`;
+      this.detail = formatMessage(this.messages.host.readFailed, {
+        error: toErrorMessage(error),
+      });
       this.sendState(true);
     }
   }
@@ -527,7 +541,7 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
       const text = this.draft;
 
       if (!folder) {
-        throw new Error('没有可用的工作区文件夹');
+        throw new Error(this.messages.host.noWorkspaceFolder);
       }
 
       this.detail = undefined;
@@ -555,7 +569,9 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
   private failSave(error: unknown): void {
     this.status = 'error';
     this.readOnlyError = false;
-    this.detail = `保存失败：${toErrorMessage(error)}`;
+    this.detail = formatMessage(this.messages.host.saveFailed, {
+      error: toErrorMessage(error),
+    });
     this.sendStatus();
   }
 
@@ -580,7 +596,9 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
       }
       if (this.draft === this.savedText) {
         this.readOnlyError = true;
-        this.detail = `无法读取磁盘上的笔记：${toErrorMessage(error)}`;
+        this.detail = formatMessage(this.messages.host.readDiskFailed, {
+          error: toErrorMessage(error),
+        });
         this.status = 'error';
         this.sendStatus();
       }
@@ -599,7 +617,9 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
       // Remember the latest disk version while the user decides which side to keep.
       this.savedText = result.text;
       this.savedExists = result.exists;
-      this.detail = result.exists ? CONFLICT_MODIFIED_MESSAGE : CONFLICT_DELETED_MESSAGE;
+      this.detail = result.exists
+        ? this.messages.conflict.modified
+        : this.messages.conflict.deleted;
       this.sendStatus();
       return;
     }
@@ -625,7 +645,9 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
     this.savedText = result.text;
     this.savedExists = result.exists;
     this.conflict = true;
-    this.detail = result.exists ? CONFLICT_MODIFIED_MESSAGE : CONFLICT_DELETED_MESSAGE;
+    this.detail = result.exists
+      ? this.messages.conflict.modified
+      : this.messages.conflict.deleted;
     this.status = 'conflict';
     this.sendStatus();
   }
@@ -706,10 +728,12 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
   private async openNoteFile(): Promise<void> {
     if (!this.target || !this.folder || this.readOnlyError) {
       if (!this.folder) {
-        void vscode.window.showInformationMessage('NotesBar：请先打开一个工作区文件夹。');
+        void vscode.window.showInformationMessage(
+          `${APP_NAME}: ${this.messages.host.openNeedsWorkspace}`,
+        );
       } else if (this.readOnlyError) {
         void vscode.window.showErrorMessage(
-          'NotesBar：无法读取笔记文件，请先在面板中点击“重试”。',
+          `${APP_NAME}: ${this.messages.host.openReadOnly}`,
         );
       }
       return;
@@ -718,7 +742,7 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
     if (this.conflict) {
       if (!this.savedExists) {
         void vscode.window.showInformationMessage(
-          'NotesBar：磁盘上的笔记文件已被删除，请先在面板中选择保留哪个版本。',
+          `${APP_NAME}: ${this.messages.host.openDeletedConflict}`,
         );
         return;
       }
@@ -728,7 +752,9 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
         await vscode.window.showTextDocument(document, { preview: false });
       } catch (error) {
         void vscode.window.showErrorMessage(
-          `NotesBar：无法打开笔记文件：${toErrorMessage(error)}`,
+          `${APP_NAME}: ${formatMessage(this.messages.host.openFileFailed, {
+            error: toErrorMessage(error),
+          })}`,
         );
       }
       return;
@@ -772,7 +798,9 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
       await vscode.window.showTextDocument(document, { preview: false });
     } catch (error) {
       void vscode.window.showErrorMessage(
-        `NotesBar：无法打开笔记文件：${toErrorMessage(error)}`,
+        `${APP_NAME}: ${formatMessage(this.messages.host.openFileFailed, {
+          error: toErrorMessage(error),
+        })}`,
       );
     }
   }
@@ -899,6 +927,7 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
 
     const message: StateMessage = {
       type: 'state',
+      locale: this.locale,
       context: this.contextId,
       folders: this.folderInfos(),
       selectedFolder: this.folder?.uri.toString() ?? null,
@@ -948,6 +977,7 @@ export class NotesViewProvider implements vscode.WebviewViewProvider {
       nonce,
       scriptUri: scriptUri.toString(),
       styleUri: styleUri.toString(),
+      locale: this.locale,
     });
   }
 }

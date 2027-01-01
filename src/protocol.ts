@@ -1,3 +1,5 @@
+import type { Locale } from './i18n';
+
 export const VIEW_ID = 'notesbar.notes';
 export const NOTE_DIRECTORY = '.vscode';
 export const NOTE_FILE_NAME = 'notes.md';
@@ -22,6 +24,7 @@ export interface FolderInfo {
 /** A complete document state. The webview only replaces its textarea when it is safe to do so. */
 export interface StateMessage {
   type: 'state';
+  locale: Locale;
   context: number;
   folders: FolderInfo[];
   selectedFolder: string | null;

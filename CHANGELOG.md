@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- 新增英文界面：扩展清单、面板和提示信息会根据 VS Code 的显示语言在英文与简体中文之间切换。
+- README 改为中英双语。
+- 新增 `package.nls.json` / `package.nls.zh-cn.json` 清单本地化文件。
+
 ## 0.1.0
 
 - 在 VS Code 右侧 Secondary Side Bar 中新增工作区笔记面板。

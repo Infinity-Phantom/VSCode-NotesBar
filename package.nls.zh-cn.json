@@ -1,0 +1,5 @@
+{
+  "description": "在 VS Code 右侧边栏记录工作区笔记，并自动保存到 .vscode/notes.md。",
+  "view.name": "工作区笔记",
+  "command.open.title": "打开工作区笔记"
+}

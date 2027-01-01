@@ -6,6 +6,12 @@ import type {
   StatusMessage,
   WebviewMessage,
 } from '../protocol';
+import {
+  getMessages,
+  htmlLanguageTag,
+  type Locale,
+  type Messages,
+} from '../i18n';
 
 interface VsCodeApi {
   postMessage(message: unknown): void;
@@ -14,22 +20,6 @@ interface VsCodeApi {
 declare function acquireVsCodeApi(): VsCodeApi;
 
 const vscode = acquireVsCodeApi();
-
-const NO_WORKSPACE_PLACEHOLDER =
-  '请先打开一个工作区文件夹，再开始记录。\nNotesBar 只会在工作区内保存内容。';
-const DEFAULT_PLACEHOLDER = '在这里记录工作区笔记…\n内容会自动保存到 .vscode/notes.md。';
-const DEFAULT_CONFLICT_MESSAGE = '磁盘上的笔记文件已在外部修改。请选择要保留的版本。';
-
-const STATUS_LABELS: Record<NoteStatus, string> = {
-  'no-workspace': '输入已禁用',
-  loading: '正在读取…',
-  idle: '开始输入后自动保存',
-  saved: '已与工作区同步',
-  dirty: '等待自动保存…',
-  saving: '正在保存…',
-  error: '操作失败，请重试',
-  conflict: '文件冲突待处理',
-};
 
 function getElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -40,6 +30,9 @@ function getElement<T extends HTMLElement>(id: string): T {
 }
 
 const textarea = getElement<HTMLTextAreaElement>('note');
+const heading = getElement<HTMLHeadingElement>('heading');
+const openFileLabel = getElement<HTMLSpanElement>('open-file-label');
+const pathChip = getElement<HTMLSpanElement>('path-chip');
 const workspaceSelect = getElement<HTMLSelectElement>('workspace-select');
 const workspaceName = getElement<HTMLSpanElement>('workspace-name');
 const openButton = getElement<HTMLButtonElement>('open-file');
@@ -52,6 +45,8 @@ const statusDot = getElement<HTMLSpanElement>('status-dot');
 const statusText = getElement<HTMLSpanElement>('status-text');
 const statusTime = getElement<HTMLSpanElement>('status-time');
 
+let locale: Locale = 'en';
+let messages: Messages = getMessages(locale);
 let state: StateMessage | undefined;
 let folderSignature = '';
 let pendingFolderSelection: string | undefined;
@@ -75,15 +70,17 @@ function renderStatusVisual(
   detail: string | undefined,
   savedAt: number | undefined,
 ): void {
-  let label = STATUS_LABELS[status];
-
-  if (status === 'saved') {
-    label = savedAt ? '已自动保存' : '已与工作区同步';
-  } else if (status === 'error') {
-    label = detail ?? STATUS_LABELS.error;
-  } else if (status === 'conflict') {
-    label = STATUS_LABELS.conflict;
-  }
+  const labels: Record<NoteStatus, string> = {
+    'no-workspace': messages.status.disabled,
+    loading: messages.status.loading,
+    idle: messages.status.idle,
+    saved: savedAt ? messages.status.saved : messages.status.synced,
+    dirty: messages.status.dirty,
+    saving: messages.status.saving,
+    error: detail ?? messages.status.retryFallback,
+    conflict: messages.status.conflict,
+  };
+  const label = labels[status];
 
   const tooltip = detail ?? label;
   statusText.textContent = label;
@@ -98,6 +95,19 @@ function renderStatusVisual(
     statusTime.textContent = '';
     statusTime.title = '';
   }
+}
+
+function applyLocalization(): void {
+  document.documentElement.lang = htmlLanguageTag(locale);
+  heading.textContent = messages.heading;
+  openFileLabel.textContent = messages.openFileLabel;
+  openButton.title = messages.openFileTitle;
+  workspaceSelect.setAttribute('aria-label', messages.workspaceSelectAriaLabel);
+  pathChip.title = messages.pathTitle;
+  loadDiskButton.textContent = messages.loadDiskLabel;
+  keepLocalButton.textContent = messages.keepMineLabel;
+  textarea.setAttribute('aria-label', messages.editorAriaLabel);
+  retryButton.textContent = messages.status.retry;
 }
 
 function renderWorkspaceSelector(folders: FolderInfo[], selectedFolder: string | null): void {
@@ -123,7 +133,7 @@ function renderWorkspaceSelector(folders: FolderInfo[], selectedFolder: string |
   workspaceName.hidden = false;
 
   const onlyFolder = folders[0];
-  const name = onlyFolder ? onlyFolder.name : '未打开工作区';
+  const name = onlyFolder ? onlyFolder.name : messages.workspacePlaceholder;
   workspaceName.textContent = name;
   workspaceName.title = name;
   workspaceName.classList.toggle('muted', folders.length === 0);
@@ -141,7 +151,7 @@ function applyControls(): void {
   retryButton.disabled = false;
   retryButton.hidden = current.status !== 'error';
   textarea.placeholder =
-    current.folders.length === 0 ? NO_WORKSPACE_PLACEHOLDER : DEFAULT_PLACEHOLDER;
+    current.folders.length === 0 ? messages.placeholders.noWorkspace : messages.placeholders.default;
   textarea.classList.toggle('is-disabled', !current.canEdit);
 
   const showConflict = current.status === 'conflict';
@@ -149,7 +159,7 @@ function applyControls(): void {
   loadDiskButton.disabled = false;
   keepLocalButton.disabled = false;
   if (showConflict) {
-    conflictMessage.textContent = current.detail ?? DEFAULT_CONFLICT_MESSAGE;
+    conflictMessage.textContent = current.detail ?? messages.conflict.modified;
   }
 
   renderStatusVisual(current.status, current.detail, current.savedAt);
@@ -157,6 +167,8 @@ function applyControls(): void {
 
 function renderState(next: StateMessage): void {
   pendingFolderSelection = undefined;
+  locale = next.locale;
+  messages = getMessages(locale);
 
   const previous = state;
   const sameContext = previous?.context === next.context;
@@ -180,6 +192,7 @@ function renderState(next: StateMessage): void {
     state = { ...next, text: textarea.value };
   }
 
+  applyLocalization();
   renderWorkspaceSelector(next.folders, next.selectedFolder);
   applyControls();
 }
@@ -246,7 +259,7 @@ workspaceSelect.addEventListener('change', () => {
   textarea.disabled = true;
   workspaceSelect.disabled = true;
   retryButton.hidden = true;
-  statusText.textContent = '正在切换工作区…';
+  statusText.textContent = messages.status.switching;
   statusText.title = statusText.textContent;
   statusTime.textContent = '';
   statusDot.className = 'status-dot status-loading';

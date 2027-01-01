@@ -6,6 +6,8 @@ import { test } from 'node:test';
 interface Manifest {
   main: string;
   icon: string;
+  description: string;
+  version: string;
   engines: { vscode: string };
   contributes: {
     viewsContainers: {
@@ -19,6 +21,22 @@ interface Manifest {
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as Manifest;
+const lockfile = JSON.parse(
+  readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'),
+) as { version: string; packages: Record<string, { version?: string }> };
+const nlsEn = JSON.parse(
+  readFileSync(new URL('../package.nls.json', import.meta.url), 'utf8'),
+) as Record<string, string>;
+const nlsZhCn = JSON.parse(
+  readFileSync(new URL('../package.nls.zh-cn.json', import.meta.url), 'utf8'),
+) as Record<string, string>;
+
+function resolveNls(value: string | undefined, nls: Record<string, string>): string | undefined {
+  if (!value?.startsWith('%') || !value.endsWith('%')) {
+    return value;
+  }
+  return nls[value.slice(1, -1)];
+}
 
 test('requires a VS Code version that supports the secondary sidebar contribution point', () => {
   const minimum = manifest.engines.vscode.replace(/^\^/, '');
@@ -43,7 +61,7 @@ test('contributes a single webview view registered by the extension entry point'
   assert.ok(Array.isArray(notes) && notes.length === 1);
   assert.equal(notes[0]?.id, 'notesbar.notes');
   assert.equal(notes[0]?.type, 'webview');
-  assert.equal(notes[0]?.name, '工作区笔记');
+  assert.equal(notes[0]?.name, '%view.name%');
   assert.equal(notes[0]?.icon, 'media/notesbar.svg');
   assert.ok(existsSync(new URL(`../${manifest.main}`, import.meta.url)), 'built extension entry must exist');
   assert.ok(existsSync(new URL('../dist/webview.js', import.meta.url)), 'built webview bundle must exist');
@@ -55,8 +73,35 @@ test('contributes a command that can reveal the view in the secondary sidebar', 
 
   assert.ok(open, 'notesbar.open command should be contributed');
   assert.equal(open.category, 'NotesBar');
-  assert.equal(open.title, '打开工作区笔记');
+  assert.equal(open.title, '%command.open.title%');
   assert.equal(open.icon, 'media/notesbar.svg');
+});
+
+test('localizes manifest strings in English by default and Simplified Chinese for zh-cn', () => {
+  assert.equal(manifest.description, '%description%');
+  assert.ok(nlsEn.description);
+  assert.ok(nlsZhCn.description);
+  assert.notEqual(nlsEn.description, nlsZhCn.description);
+
+  const notes = manifest.contributes.views.notesbar;
+  const open = manifest.contributes.commands?.find((command) => command.command === 'notesbar.open');
+  assert.ok(notes?.[0]);
+  assert.ok(open);
+
+  assert.equal(resolveNls(notes[0].name, nlsEn), 'Workspace Notes');
+  assert.equal(resolveNls(notes[0].name, nlsZhCn), '工作区笔记');
+  assert.equal(resolveNls(open.title, nlsEn), 'Open Workspace Notes');
+  assert.equal(resolveNls(open.title, nlsZhCn), '打开工作区笔记');
+  assert.deepEqual(
+    Object.keys(nlsEn).sort(),
+    Object.keys(nlsZhCn).sort(),
+    'English and Chinese manifest string files must expose the same keys',
+  );
+});
+
+test('keeps package.json and package-lock.json versions in sync', () => {
+  assert.equal(lockfile.version, manifest.version);
+  assert.equal(lockfile.packages['']?.version, manifest.version);
 });
 
 test('ships a 128px PNG extension icon and the monochrome sidebar icon', () => {

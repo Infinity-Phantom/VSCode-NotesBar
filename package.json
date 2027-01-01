@@ -1,8 +1,8 @@
 {
   "name": "notesbar",
   "displayName": "NotesBar",
-  "description": "在 VS Code 右侧边栏记录工作区笔记，并自动保存到 .vscode/notes.md。",
-  "version": "0.1.0",
+  "description": "%description%",
+  "version": "0.2.0",
   "publisher": "Infinity-Phantom",
   "author": "Infinity-Phantom",
   "license": "MIT",
@@ -52,7 +52,7 @@
         {
           "type": "webview",
           "id": "notesbar.notes",
-          "name": "工作区笔记",
+          "name": "%view.name%",
           "icon": "media/notesbar.svg",
           "contextualTitle": "NotesBar"
         }
@@ -61,7 +61,7 @@
     "commands": [
       {
         "command": "notesbar.open",
-        "title": "打开工作区笔记",
+        "title": "%command.open.title%",
         "category": "NotesBar",
         "icon": "media/notesbar.svg"
       }

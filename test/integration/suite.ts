@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { getMessages, htmlLanguageTag, resolveLocale } from '../../src/i18n';
 import { NotesViewProvider } from '../../src/notesViewProvider';
 import type {
   HostMessage,
@@ -197,8 +198,12 @@ async function removeNote(folder: vscode.WorkspaceFolder): Promise<void> {
 }
 
 async function checkExtensionContribution(): Promise<void> {
-  const extension = vscode.extensions.getExtension('notesbar.notesbar');
-  assert.ok(extension, 'NotesBar should be discoverable as notesbar.notesbar');
+  const extension = vscode.extensions.all.find(
+    (candidate) =>
+      candidate.packageJSON.name === 'notesbar' &&
+      candidate.packageJSON.publisher === 'Infinity-Phantom',
+  );
+  assert.ok(extension, 'NotesBar should be loaded as Infinity-Phantom.notesbar');
   assert.equal(
     extension.packageJSON.contributes.viewsContainers.secondarySidebar[0].id,
     'notesbar',
@@ -239,7 +244,10 @@ async function runWorkspaceScenario(): Promise<void> {
       'initial workspace load',
     );
     assert.match(harness.html, /Content-Security-Policy/);
-    assert.match(harness.html, /工作区笔记/);
+    const locale = resolveLocale(vscode.env.language);
+    const messages = getMessages(locale);
+    assert.ok(harness.html.includes(`lang="${htmlLanguageTag(locale)}"`));
+    assert.ok(harness.html.includes(`<h1 id="heading">${messages.heading}</h1>`));
     assert.match(harness.html, /webview\.js/);
     assert.match(harness.html, /main\.css/);
     assert.equal(harness.messages.some((message) => message.type === 'state'), true);
@@ -458,7 +466,7 @@ export async function run(): Promise<void> {
   // This only opens the view; the scenario above already closed its fake provider.
   await vscode.commands.executeCommand('notesbar.open');
   await delay(250);
-  pass('the "NotesBar: 打开工作区笔记" command reveals the view without errors');
+  pass('the "NotesBar: Open Workspace Notes" command reveals the view without errors');
 
   console.log(`NotesBar extension-host tests passed (scenario: ${scenario})`);
 }
